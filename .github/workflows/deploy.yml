@@ -1,0 +1,70 @@
+# Repo: Astaroth25/WhatsNotify
+# Ubicación: .github/workflows/deploy.yml
+#
+# Secretos (Settings > Secrets and variables > Actions):
+#   VPS_SSH_KEY      clave que solo puede ejecutar el script de despliegue
+#   VPS_KNOWN_HOSTS  clave pública del servidor, para comprobar su identidad
+
+name: Comprobar y desplegar
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # La versión de pnpm sale de package.json
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # No arranca la app: generaría un QR de WhatsApp en los registros
+      - name: Comprobar la sintaxis
+        run: |
+          node -e '
+            const { createRequire } = require("node:module");
+            const r = createRequire(require.resolve("tsx/package.json"));
+            r("esbuild").buildSync({
+              entryPoints: ["index.ts"], bundle: true, write: false,
+              platform: "node", format: "esm", packages: "external",
+            });
+            console.log("Sintaxis correcta");'
+
+  desplegar:
+    needs: comprobar
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: produccion
+      cancel-in-progress: false
+    steps:
+      - name: Preparar SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Desplegar en el VPS
+        run: |
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            norm@192.241.180.37 "$GITHUB_SHA"

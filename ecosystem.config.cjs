@@ -1,15 +1,14 @@
 module.exports = {
   apps: [
     {
-      name: 'whatsapp-api',
+      name: 'whatsnotify',
       script: 'node_modules/.bin/tsx',
-      args: 'index.ts',
+      // API_KEY y OWNER_PHONE se leen de .env, que no se sube a Git
+      args: '--env-file=.env index.ts',
       interpreter: 'none',
       env: {
         NODE_ENV: 'production',
         PORT: '3001',
-        API_KEY: 'CAMBIA_ESTA_CLAVE',
-        OWNER_PHONE: '593996222872',
       },
       // Reinicio automático si el proceso cae
       autorestart: true,
